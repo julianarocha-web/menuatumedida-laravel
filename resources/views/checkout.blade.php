@@ -19,7 +19,9 @@
             <h2>Resumen de compra</h2>
             <p class="order-total">Total: ${{ number_format($cart['total_cents'] / 100, 2, ',', '.') }} ARS</p>
             <p>Confirmar registra un pedido pendiente de pago y reserva disponibilidad durante 15 minutos. Si cancelás o vence el plazo, la reserva se libera automáticamente.</p>
-            <p class="alert alert-info">Los pagos todavía no están habilitados. No se realizará ningún cobro ni comenzará la preparación.</p>
+            @if (! config('services.mercadopago.test_checkout_enabled') || blank(config('services.mercadopago.test_access_token')))
+                <p class="alert alert-info">Los pagos todavía no están habilitados. No se realizará ningún cobro ni comenzará la preparación.</p>
+            @endif
             @if ($cart['items'])
                 <form method="POST" action="{{ route('checkout.store') }}">
                     @csrf

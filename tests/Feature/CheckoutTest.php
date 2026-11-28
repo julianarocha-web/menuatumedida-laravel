@@ -27,6 +27,29 @@ class CheckoutTest extends TestCase
         $this->assertDatabaseCount('orders', 0);
     }
 
+    #[TestWith([true, 'fixture-token', false])]
+    #[TestWith([false, 'fixture-token', true])]
+    #[TestWith([true, null, true])]
+    public function test_checkout_shows_payment_notice_when_test_payment_is_unavailable(bool $enabled, ?string $token, bool $showsNotice): void
+    {
+        config([
+            'services.mercadopago.test_checkout_enabled' => $enabled,
+            'services.mercadopago.test_access_token' => $token,
+        ]);
+        $plato = Plato::factory()->create();
+
+        $response = $this->actingAs(User::factory()->create())
+            ->withSession(['cart' => [$plato->id => 1]])
+            ->get(route('checkout.create'));
+
+        $response->assertOk()->assertSee('Confirmar pedido pendiente de pago');
+        if ($showsNotice) {
+            $response->assertSee('Los pagos todavía no están habilitados.');
+        } else {
+            $response->assertDontSee('Los pagos todavía no están habilitados.');
+        }
+    }
+
     public function test_confirm_creates_pending_order_from_database_and_ignores_forged_prices_and_status(): void
     {
         $this->freezeTime();

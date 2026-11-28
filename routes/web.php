@@ -27,7 +27,6 @@ Route::get('/ingresar', [BuyerSessionController::class, 'create'])->name('buyer.
 Route::post('/ingresar', [BuyerSessionController::class, 'store'])->middleware('throttle:5,1')->name('buyer.login.store');
 Route::post('/registro', [BuyerSessionController::class, 'register'])->middleware('throttle:5,1')->name('buyer.register');
 
-/** Punto reservado: no procesa notificaciones y conserva CSRF hasta implementar la verificación del proveedor. */
 Route::post('/mercadopago/webhook', MercadoPagoWebhookController::class)->name('mercadopago.webhook');
 
 Route::middleware(EnsureBuyer::class)->group(function () {

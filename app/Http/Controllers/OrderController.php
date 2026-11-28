@@ -26,7 +26,7 @@ class OrderController extends Controller
     {
         DB::transaction(function () use ($request, $order): void {
             $pending = $request->user()->orders()->lockForUpdate()->findOrFail($order);
-            if ($pending->currentStatus() === Order::PendingPayment) {
+            if ($pending->currentStatus() === Order::PendingPayment && $pending->payment_attempt_key === null && $pending->mp_order_id === null) {
                 $pending->update(['status' => Order::Cancelled]);
             }
         }, 3);

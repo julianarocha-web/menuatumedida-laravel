@@ -17,12 +17,27 @@
             <p class="order-total">Total: ${{ number_format($order->total_cents / 100, 2, ',', '.') }} {{ $order->currency }}</p>
             @if ($order->currentStatus() === \App\Models\Order::PendingPayment)
                 <p>Reserva hasta {{ $order->reserved_until->format('d/m/Y H:i') }} (hora del servidor). Al vencer se libera la disponibilidad. Este pedido todavía no está pagado.</p>
-                <p class="alert alert-info">El pago en línea estará disponible en una próxima etapa. No se realizó ningún cobro ni se inició la preparación.</p>
-                <form method="POST" action="{{ route('orders.destroy', $order) }}">@csrf @method('DELETE')<button class="btn btn-outline-danger w-100" type="submit">Cancelar pedido y liberar reserva</button></form>
+                @if (config('services.mercadopago.test_checkout_enabled'))
+                    <form method="POST" action="{{ route('payments.store', $order) }}" class="mb-3">
+                        @csrf
+                        <button class="btn btn-primary w-100" type="submit">Pagar con Mercado Pago</button>
+                    </form>
+                @else
+                    <p class="alert alert-info">El pago en línea no está disponible en este momento.</p>
+                @endif
+                @if ($order->payment_attempt_key === null && $order->mp_order_id === null)
+                    <form method="POST" action="{{ route('orders.destroy', $order) }}">@csrf @method('DELETE')<button class="btn btn-outline-danger w-100" type="submit">Cancelar pedido y liberar reserva</button></form>
+                @else
+                    <p class="alert alert-info">Hay un intento de pago asociado a este pedido. Podés volver al checkout mientras la reserva siga vigente.</p>
+                @endif
             @elseif ($order->currentStatus() === \App\Models\Order::Expired)
                 <p class="alert alert-warning">La reserva venció y la disponibilidad se liberó. Podés armar un nuevo carrito con precios y stock actuales.</p>
             @elseif ($order->currentStatus() === \App\Models\Order::Cancelled)
                 <p>El pedido fue cancelado y su reserva se liberó.</p>
+            @elseif ($order->currentStatus() === \App\Models\Order::PaymentReview)
+                <p class="alert alert-warning">El pago requiere revisión. El pedido no se está preparando.</p>
+            @elseif ($order->currentStatus() === \App\Models\Order::Refunded)
+                <p>Mercado Pago confirmó la devolución de este pago.</p>
             @endif
             <a class="text-link" href="{{ route('orders.index') }}">Volver a mis pedidos</a>
         </aside>

@@ -15,6 +15,9 @@ return [
     */
 
     'mercadopago' => [
+        'test_checkout_enabled' => env('MP_TEST_CHECKOUT_ENABLED', false),
+        'test_access_token' => env('MP_TEST_ACCESS_TOKEN'),
+        'webhook_secret' => env('MP_WEBHOOK_SECRET'),
         'access_token' => env('MP_ACCESS_TOKEN'),
         'public_key' => env('MP_PUBLIC_KEY'),
     ],

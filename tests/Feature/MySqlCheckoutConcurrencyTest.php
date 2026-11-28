@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Plato;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -107,5 +108,76 @@ PHP;
             'DB_PASSWORD' => $config['password'], 'SESSION_DRIVER' => 'array',
             'CHECKOUT_TEST_PAYLOAD' => $payload,
         ], "<?php\n".$code, 15);
+    }
+
+    public function test_expiration_wins_while_verified_payment_waits_for_the_stock_lock(): void
+    {
+        if (DB::getDriverName() !== 'mysql' || ! str_starts_with(DB::connection()->getDatabaseName(), 'stage5_test_')) {
+            $this->markTestSkipped('Requires an isolated stage5_test_ MySQL database.');
+        }
+
+        $plato = Plato::factory()->create(['stock' => 2]);
+        $buyer = User::factory()->create();
+        $order = Order::factory()->for($buyer)->create([
+            'mp_order_id' => 'ORDTSTRACE', 'payment_attempt_key' => (string) Str::uuid(), 'total_cents' => 25000,
+        ]);
+        $item = OrderItem::factory()->for($order)->for($plato)->create(['quantity' => 2, 'unit_cents' => 12500]);
+        $config = DB::connection()->getConfig();
+        $code = <<<'PHP'
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$db = $app['db']->connection();
+if ($db->getDriverName() !== 'mysql' || ! str_starts_with($db->selectOne('SELECT DATABASE() AS db')->db, 'stage5_test_')) {
+    exit(3);
+}
+config(['services.mercadopago.test_checkout_enabled' => true, 'services.mercadopago.test_access_token' => 'fake-race-token']);
+Illuminate\Support\Facades\Http::preventStrayRequests();
+Illuminate\Support\Facades\Http::fake(['https://api.mercadopago.com/v1/orders/ORDTSTRACE' => function () {
+    echo "VERIFIED\n";
+    flush();
+
+    return Illuminate\Support\Facades\Http::response([
+        'id' => 'ORDTSTRACE', 'external_reference' => getenv('RECONCILIATION_TEST_ORDER'),
+        'total_amount' => '250.00', 'total_paid_amount' => '250.00', 'currency' => 'ARS',
+        'status' => 'processed', 'status_detail' => 'accredited',
+    ]);
+}]);
+exit($app->make(App\Http\MercadoPagoReconciliation::class)->reconcile('ORDTSTRACE') === 200 ? 0 : 4);
+PHP;
+        $process = new Process([PHP_BINARY], base_path(), [
+            'APP_ENV' => 'testing', 'DB_CONNECTION' => 'mysql', 'DB_URL' => '',
+            'DB_HOST' => $config['host'], 'DB_PORT' => (string) $config['port'],
+            'DB_DATABASE' => $config['database'], 'DB_USERNAME' => $config['username'],
+            'DB_PASSWORD' => $config['password'], 'SESSION_DRIVER' => 'array',
+            'RECONCILIATION_TEST_ORDER' => (string) $order->id,
+        ], "<?php\n".$code, 15);
+
+        try {
+            DB::beginTransaction();
+            try {
+                Plato::whereKey($plato->id)->lockForUpdate()->firstOrFail();
+                $process->start();
+                $this->assertTrue($process->waitUntil(fn (string $type, string $output): bool => str_contains($output, 'VERIFIED')));
+                $this->travel(16)->minutes();
+                $this->artisan('orders:expire')->assertSuccessful();
+                $this->assertSame(Order::Expired, $order->fresh()->status);
+            } finally {
+                DB::commit();
+            }
+
+            $this->assertSame(0, $process->wait(), $process->getErrorOutput().$process->getOutput());
+            $this->assertSame(Order::PaymentReview, $order->fresh()->status);
+            $this->assertNotNull($order->fresh()->mp_accredited_at);
+            $this->assertSame(2, $plato->fresh()->stock);
+        } finally {
+            $process->stop();
+            $this->travelBack();
+            $item->delete();
+            $order->delete();
+            $buyer->delete();
+            $plato->delete();
+            $plato->categoria()->delete();
+        }
     }
 }

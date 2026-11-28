@@ -21,11 +21,23 @@ class Order extends Model
 
     public const Expired = 'expired';
 
+    public const PaymentReview = 'payment_review';
+
+    public const Refunded = 'refunded';
+
     protected $fillable = ['checkout_token', 'status', 'total_cents', 'reserved_until'];
 
     protected function casts(): array
     {
-        return ['reserved_until' => 'datetime', 'total_cents' => 'integer'];
+        return [
+            'reserved_until' => 'datetime',
+            'total_cents' => 'integer',
+            'payment_attempt_payload' => 'array',
+            'payment_attempt_started_at' => 'datetime',
+            'payment_check_after' => 'datetime',
+            'payment_resolved_at' => 'datetime',
+            'mp_accredited_at' => 'datetime',
+        ];
     }
 
     public function user(): BelongsTo
@@ -51,6 +63,8 @@ class Order extends Model
             self::Rejected => 'Pago rechazado',
             self::Cancelled => 'Cancelado',
             self::Expired => 'Reserva vencida',
+            self::PaymentReview => 'Pago en revisión',
+            self::Refunded => 'Pago devuelto',
             default => 'En revisión',
         };
     }
